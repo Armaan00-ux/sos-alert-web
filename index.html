@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>SOS | Notification Test</title>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, sans-serif;
+    }
+    main {
+      max-width: 440px;
+      margin: 0 auto;
+      padding: 40px 22px;
+    }
+    h1 {
+      color: #f87171;
+      font-size: 46px;
+      margin: 0 0 12px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 24px;
+    }
+    p {
+      color: #cbd5e1;
+      line-height: 1.6;
+    }
+    section {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 20px;
+      margin-top: 24px;
+    }
+    button {
+      width: 100%;
+      padding: 16px;
+      border: 0;
+      border-radius: 10px;
+      background: #dc2626;
+      color: white;
+      font-size: 16px;
+      font-weight: 650;
+      margin-top: 12px;
+    }
+    button:disabled { opacity: .45; }
+    #test { background: #334155; }
+    #status { min-height: 4em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SOS</h1>
+    <h2>Notification test</h2>
+
+    <p>
+      Install this page on your iPhone Home Screen,
+      then enable notifications.
+    </p>
+
+    <section>
+      <p id="status" role="status" aria-live="polite">
+        Preparing notification support...
+      </p>
+
+      <button id="enable" disabled>
+        Enable notifications
+      </button>
+
+      <button id="test" disabled>
+        Show local test notification
+      </button>
+    </section>
+
+    <p>
+      Prototype only. Local test notifications are not
+      remote emergency alerts.
+    </p>
+  </main>
+
+  <script>
+    const status = document.getElementById('status');
+    const enable = document.getElementById('enable');
+    const test = document.getElementById('test');
+    let registration;
+
+    function updatePermission() {
+      const permission = Notification.permission;
+
+      enable.disabled = permission !== 'default';
+      test.disabled = permission !== 'granted';
+
+      status.textContent =
+        'Notification permission: ' + permission;
+    }
+
+    async function init() {
+      if (!('serviceWorker' in navigator) ||
+          !('Notification' in window)) {
+
+        status.textContent =
+          'Open this page from the iPhone Home Screen to test notifications.';
+
+        return;
+      }
+
+      try {
+        await navigator.serviceWorker.register('./sw.js');
+        registration = await navigator.serviceWorker.ready;
+        updatePermission();
+      } catch {
+        status.textContent =
+          'Service worker could not start. Check HTTPS and reload.';
+      }
+    }
+
+    enable.addEventListener('click', async () => {
+      try {
+        await Notification.requestPermission();
+        updatePermission();
+      } catch {
+        status.textContent =
+          'Unable to request permission.';
+      }
+    });
+
+    test.addEventListener('click', async () => {
+      try {
+        await registration.showNotification(
+          'SOS test notification', {
+            body: 'Local notification test successful.',
+            tag: 'sos-local-test'
+          }
+        );
+
+        status.textContent =
+          'Local test notification requested.';
+      } catch {
+        status.textContent =
+          'Could not display the test notification.';
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>
