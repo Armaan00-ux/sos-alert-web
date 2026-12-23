@@ -1,154 +1,439 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0f172a">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <title>SOS | Notification Test</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="./manifest.webmanifest">
 
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: #0f172a;
-      color: #f8fafc;
-      font-family: system-ui, sans-serif;
-    }
-    main {
-      max-width: 440px;
-      margin: 0 auto;
-      padding: 40px 22px;
-    }
-    h1 {
-      color: #f87171;
-      font-size: 46px;
-      margin: 0 0 12px;
-    }
-    h2 {
-      margin: 0 0 12px;
-      font-size: 24px;
-    }
-    p {
-      color: #cbd5e1;
-      line-height: 1.6;
-    }
-    section {
-      background: #1e293b;
-      border-radius: 16px;
-      padding: 20px;
-      margin-top: 24px;
-    }
-    button {
-      width: 100%;
-      padding: 16px;
-      border: 0;
-      border-radius: 10px;
-      background: #dc2626;
-      color: white;
-      font-size: 16px;
-      font-weight: 650;
-      margin-top: 12px;
-    }
-    button:disabled { opacity: .45; }
-    #test { background: #334155; }
-    #status { min-height: 4em; }
-  </style>
+<title>SOS | Remote notification test</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 32px 22px;
+}
+
+h1 {
+  color: #f87171;
+  font-size: 46px;
+  margin: 0 0 8px;
+}
+
+h2 {
+  font-size: 24px;
+  margin: 0 0 16px;
+}
+
+p {
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+section {
+  background: #1e293b;
+  border-radius: 16px;
+  padding: 20px;
+  margin: 20px 0;
+}
+
+label {
+  display: block;
+  font-size: 14px;
+  margin: 10px 0 6px;
+}
+
+input, button {
+  width: 100%;
+  padding: 14px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+input {
+  background: #0f172a;
+  color: #fff;
+  border: 1px solid #64748b;
+}
+
+button {
+  border: 0;
+  background: #dc2626;
+  color: white;
+  font-weight: 650;
+  margin-top: 12px;
+}
+
+button.secondary {
+  background: #334155;
+}
+
+button:disabled {
+  opacity: .45;
+}
+
+[hidden] {
+  display: none !important;
+}
+</style>
 </head>
+
 <body>
-  <main>
-    <h1>SOS</h1>
-    <h2>Notification test</h2>
 
-    <p>
-      Install this page on your iPhone Home Screen,
-      then enable notifications.
-    </p>
+<main>
 
-    <section>
-      <p id="status" role="status" aria-live="polite">
-        Preparing notification support...
-      </p>
+<h1>SOS</h1>
+<h2>Remote notification test</h2>
 
-      <button id="enable" disabled>
-        Enable notifications
-      </button>
+<section id="login">
 
-      <button id="test" disabled>
-        Show local test notification
-      </button>
-    </section>
+<label for="email">Test account email</label>
 
-    <p>
-      Prototype only. Local test notifications are not
-      remote emergency alerts.
-    </p>
-  </main>
+<input
+  id="email"
+  type="email"
+  autocomplete="username"
+>
 
-  <script>
-    const status = document.getElementById('status');
-    const enable = document.getElementById('enable');
-    const test = document.getElementById('test');
-    let registration;
+<label for="password">Password</label>
 
-    function updatePermission() {
-      const permission = Notification.permission;
+<input
+  id="password"
+  type="password"
+  autocomplete="current-password"
+>
 
-      enable.disabled = permission !== 'default';
-      test.disabled = permission !== 'granted';
+<button id="signin">Sign in</button>
 
-      status.textContent =
-        'Notification permission: ' + permission;
+</section>
+
+<section id="controls" hidden>
+
+<p id="deviceHint"></p>
+
+<button id="register" disabled>
+  Register iPhone
+</button>
+
+<button id="send">
+  Send remote test notification
+</button>
+
+<button id="logout" class="secondary">
+  Sign out
+</button>
+
+</section>
+
+<p id="status" aria-live="polite" role="status">
+  Sign in with your test account.
+</p>
+
+<p>
+  Test prototype only. Remote delivery is not guaranteed.
+</p>
+
+</main>
+
+<script>
+
+const URL_BASE =
+  'https://rlutkaqapeixhlargbkv.supabase.co';
+
+const API_KEY = 'sb_publishable_GgW1DOqeY7LrJEqOvr7CwQ_0j225y52';
+
+const FUNCTION_URL =
+  URL_BASE + '/functions/v1/web-push-test';
+
+const $ = id => document.getElementById(id);
+
+const installed =
+  window.matchMedia('(display-mode: standalone)').matches ||
+  navigator.standalone === true;
+
+let token = '';
+let registration = null;
+let existing = null;
+let publicKey = null;
+let busy = false;
+
+function status(text) {
+  $('status').textContent = text;
+}
+
+function update() {
+
+  $('login').hidden = !!token;
+  $('controls').hidden = !token;
+
+  $('signin').disabled = busy;
+
+  $('register').disabled =
+    busy ||
+    !token ||
+    !publicKey ||
+    !registration ||
+    !installed;
+
+  $('send').disabled = busy || !token;
+
+  $('deviceHint').textContent = installed
+    ? 'Register this Home Screen app to receive test notifications.'
+    : 'Use this page to send a test to your registered iPhone.';
+}
+
+function bytes(base64url) {
+
+  const s = base64url
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+
+  const padded =
+    s + '='.repeat((4 - s.length % 4) % 4);
+
+  return Uint8Array.from(
+    atob(padded),
+    c => c.charCodeAt(0)
+  );
+}
+
+async function call(action, extra = {}) {
+
+  const response = await fetch(
+    FUNCTION_URL,
+    {
+      method: 'POST',
+
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: API_KEY,
+        Authorization: 'Bearer ' + token
+      },
+
+      body: JSON.stringify({
+        action,
+        ...extra
+      })
+    }
+  );
+
+  const result =
+    await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+
+    if (response.status === 401) {
+      token = '';
+      publicKey = null;
     }
 
-    async function init() {
-      if (!('serviceWorker' in navigator) ||
-          !('Notification' in window)) {
+    throw new Error(
+      (result.error || result.message || 'Request failed') +
+      ' (HTTP ' + response.status + ')' +
+      (
+        result.push_status
+          ? ' Push status: ' + result.push_status
+          : ''
+      )
+    );
+  }
 
-        status.textContent =
-          'Open this page from the iPhone Home Screen to test notifications.';
+  return result;
+}
 
-        return;
+$('signin').onclick = async () => {
+
+  const email = $('email').value.trim();
+  const password = $('password').value;
+
+  if (!email || !password) {
+    return status('Enter email and password.');
+  }
+
+  busy = true;
+  update();
+
+  try {
+
+    const response = await fetch(
+      URL_BASE + '/auth/v1/token?grant_type=password',
+      {
+        method: 'POST',
+
+        headers: {
+          apikey: API_KEY,
+          'Content-Type': 'application/json'
+        },
+
+        body: JSON.stringify({
+          email,
+          password
+        })
       }
+    );
 
-      try {
-        await navigator.serviceWorker.register('./sw.js');
-        registration = await navigator.serviceWorker.ready;
-        updatePermission();
-      } catch {
-        status.textContent =
-          'Service worker could not start. Check HTTPS and reload.';
-      }
+    const result = await response.json();
+
+    if (!response.ok || !result.access_token) {
+      throw new Error(
+        'Sign-in failed. Check your test credentials.'
+      );
     }
 
-    enable.addEventListener('click', async () => {
-      try {
-        await Notification.requestPermission();
-        updatePermission();
-      } catch {
-        status.textContent =
-          'Unable to request permission.';
-      }
+    token = result.access_token;
+
+    $('password').value = '';
+
+    const config = await call('config');
+
+    publicKey = bytes(config.public_key);
+
+    status('Signed in successfully.');
+
+  } catch(e) {
+
+    token = '';
+    publicKey = null;
+
+    status(e.message);
+
+  } finally {
+
+    busy = false;
+    update();
+
+  }
+};
+
+$('register').onclick = async () => {
+
+  if (!registration || !publicKey) return;
+
+  busy = true;
+  update();
+
+  try {
+
+    const sub = existing ||
+      await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: publicKey
+      });
+
+    existing = sub;
+
+    await call('register', {
+      subscription: sub.toJSON()
     });
 
-    test.addEventListener('click', async () => {
-      try {
-        await registration.showNotification(
-          'SOS test notification', {
-            body: 'Local notification test successful.',
-            tag: 'sos-local-test'
-          }
-        );
+    status(
+      'IPHONE REGISTERED! Ready for remote notifications.'
+    );
 
-        status.textContent =
-          'Local test notification requested.';
-      } catch {
-        status.textContent =
-          'Could not display the test notification.';
-      }
-    });
+  } catch(e) {
 
-    init();
-  </script>
+    status(e.message);
+
+  } finally {
+
+    busy = false;
+    update();
+
+  }
+};
+
+$('send').onclick = async () => {
+
+  busy = true;
+  update();
+
+  status('Sending test notification...');
+
+  try {
+
+    const result = await call('send_test');
+
+    status(
+      'PUSH ACCEPTED (HTTP ' +
+      result.push_status +
+      '). Check your iPhone for delivery.'
+    );
+
+  } catch(e) {
+
+    status(e.message);
+
+  } finally {
+
+    busy = false;
+    update();
+
+  }
+};
+
+$('logout').onclick = () => {
+
+  token = '';
+  publicKey = null;
+
+  $('password').value = '';
+
+  status('Signed out.');
+  update();
+
+};
+
+(async () => {
+
+  update();
+
+  if (
+    !installed ||
+    !('serviceWorker' in navigator)
+  ) return;
+
+  try {
+
+    await navigator.serviceWorker.register('./sw.js');
+
+    registration = await navigator.serviceWorker.ready;
+
+    if (!registration.pushManager) {
+
+      registration = null;
+
+      status(
+        'Push not supported in this installation.'
+      );
+
+    } else {
+
+      existing =
+        await registration.pushManager.getSubscription();
+
+    }
+
+  } catch {
+
+    status('Unable to prepare push registration.');
+
+  }
+
+  update();
+
+})();
+
+</script>
+
 </body>
 </html>
