@@ -1,11 +1,27 @@
 self.addEventListener('push', event => {
+  let data = {};
+
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+
+  const title =
+    typeof data?.title === 'string'
+      ? data.title
+      : 'REDVOW Test Notification';
+
+  const body =
+    typeof data?.body === 'string'
+      ? data.body
+      : 'A REDVOW test notification arrived.';
+
   event.waitUntil(
-    self.registration.showNotification(
-      'SOS test alert', {
-        body: 'A remote test notification arrived.',
-        tag: 'sos-remote-test'
-      }
-    )
+    self.registration.showNotification(title, {
+      body: body,
+      tag: 'redvow-' + crypto.randomUUID()
+    })
   );
 });
 
