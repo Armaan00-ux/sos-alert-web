@@ -404,7 +404,12 @@ $('logout').onclick = () => {
 
   try {
 
-    await navigator.serviceWorker.register('./sw.js');
+   const reg = await navigator.serviceWorker.register(
+  './sw.js',
+  { updateViaCache: 'none' }
+);
+
+await reg.update();
 
     registration = await navigator.serviceWorker.ready;
 
